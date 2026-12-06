@@ -253,6 +253,7 @@ Verbstem+〜ながら|音楽を聞きながら、べんきょうします。|I s
 きんいろ|きんいろのとけいは、たかそうです。|The golden clock looks expensive.|
 いろいろ|このお店には、いろいろなおかしが あります。|This store has all kinds of snacks.|
 きます|あした、ともだちが うちに きます。|My friend is coming to my house tomorrow.|
+着ます|パーティーに、何を着たいですか。|What do you want to wear to the party?|s
 くるま|ちちは、くるまで かいしゃに行きます。|My dad goes to work by car.|
 じてんしゃ|じてん車にのって、こうえんに行きましょう。|Let's ride bikes to the park.|t
 せいふく|日本の高校生は、せいふくを着ています。|Japanese high school students wear uniforms.|t

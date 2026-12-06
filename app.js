@@ -74,13 +74,16 @@
   const unitKey = u => u.split('-').map(Number);
   const cmpUnit = (a, b) => { const x = unitKey(a), y = unitKey(b); return (x[0] - y[0]) || (x[1] - y[1]); };
   const norm = s => (s || '').replace(/[\s　]/g, '');
+  // Same sound, different word (e.g. 着ます "to wear" vs きます "to come"): keep these as their own cards.
+  const OWN_CARD = new Set(['着ます']);
+  const wordKey = w => OWN_CARD.has(norm(w.jp)) ? norm(w.jp) : norm(w.r || w.jp);
 
   const BY_ID = new Map();
   const WORDS = [];           // de-duplicated words, one card per word
   (() => {
     const byKey = new Map();
     for (const w of DATA.words) {
-      const key = norm(w.r || w.jp);
+      const key = wordKey(w);
       const first = byKey.get(key);
       if (first) {
         // Same word taught again in a later year: keep one card, prefer the kanji spelling.
@@ -96,9 +99,9 @@
     }
     // Japanese 1 and 2 words that Japanese 3 builds on go to the front of the catch-up line.
     const j3 = new Set();
-    for (const w of DATA.words) if (w.y === 3) j3.add(norm(w.r || w.jp));
+    for (const w of DATA.words) if (w.y === 3) j3.add(wordKey(w));
     for (const k of DATA.kanji) if (k.y === 3) for (const e of k.ex) j3.add(norm(e.r));
-    for (const w of WORDS) w.link3 = w.y < 3 && (w.also.includes(3) || j3.has(norm(w.r || w.jp)));
+    for (const w of WORDS) w.link3 = w.y < 3 && (w.also.includes(3) || j3.has(wordKey(w)));
   })();
   // Verbs carry whole sentences, so they're introduced first and reviewed more often.
   for (const w of WORDS) w.verb = /^\(?(to|gives?)\s/i.test(w.en) || /ています$/.test(w.jp);
@@ -106,7 +109,7 @@
 
   // Build ladders (build.js), each linked to the vocab word it's built around.
   const BUILDS = (() => {
-    const byKey = new Map(WORDS.map(w => [norm(w.r || w.jp), w]));
+    const byKey = new Map(WORDS.map(w => [wordKey(w), w]));
     return (window.KIDA_BUILD || []).map(b => {
       const k = norm(b.k);
       const word = byKey.get(k) || WORDS.find(w => norm(w.jp) === k) ||
@@ -1425,17 +1428,17 @@
     LISTEN.set(norm(f[0]), { jp: f[1].trim(), en: (f[2] || '').trim(), form: (f[3] || '').trim(), say: (f[4] || '').trim() });
   }
   const FORM_NAMES = { s: 'verb stem', t: 'て form', n: 'ない form', d: 'short form' };
-  const listenOf = w => LISTEN.get(norm(w.r || w.jp)) || LISTEN.get(norm(w.jp)) || null;
+  const listenOf = w => LISTEN.get(wordKey(w)) || null;
   // Each word belongs to the newest unit it was taught in.
   const LISTEN_UNITS = (() => {
     const newest = new Map();
     for (const r of DATA.words) {
-      const k = norm(r.r || r.jp), cur = newest.get(k);
+      const k = wordKey(r), cur = newest.get(k);
       if (!cur || r.y > cur.y || (r.y === cur.y && cmpUnit(r.u, cur.u) > 0)) newest.set(k, { y: r.y, u: r.u });
     }
     const groups = new Map();
     for (const w of WORDS) {
-      const h = newest.get(norm(w.r || w.jp)) || { y: w.y, u: w.u };
+      const h = newest.get(wordKey(w)) || { y: w.y, u: w.u };
       const k = `${h.y}|${h.u}`;
       if (!groups.has(k)) groups.set(k, { y: h.y, u: h.u, words: [] });
       groups.get(k).words.push(w);
@@ -1556,13 +1559,15 @@
   async function playLoop(token) {
     const live = () => player && player.token === token;
     const list = listenList(), st = listenState();
-    let failures = 0;
+    let badWords = 0; // words in a row where the voice failed
     while (live() && st.pos < list.length) {
+      let failures = 0;
       const it = list[st.pos];
       const L = listenOf(it.w) || {};
       const word = speechText(L.say || it.w.r || it.w.jp);
       const t0 = Date.now();
       renderListen();
+      sleepText();
       const steps = [
         ['w1', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.again)],
         ['w2', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.en)],
@@ -1577,7 +1582,8 @@
         if (r === 'error' || r === 'none') failures++;
       }
       if (!live()) return;
-      if (failures >= 3) { // the voice isn't working: stop instead of racing through every word
+      badWords = failures >= 3 ? badWords + 1 : 0;
+      if (badWords >= 3) { // the voice isn't working: stop instead of racing through every word
         stopListen();
         listenState().err = true;
         save();
@@ -1590,8 +1596,33 @@
       st.pos++;
       st.err = false;
       save();
+      sleepText();
     }
-    if (live()) { stopListen(); renderListen(); }
+    // The end: stop (never loop) and let the screen turn off.
+    if (live()) { stopListen(); renderListen(); sleepText(); }
+  }
+  // Bedtime screen: black overlay so he can fall asleep to the track. The screen stays
+  // awake (dark) until the last word, then the wake lock is released and the phone sleeps.
+  function showSleep(on) {
+    let el = document.getElementById('sleep');
+    if (!on) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sleep';
+      el.className = 'sleep';
+      el.onclick = () => showSleep(false);
+      document.body.appendChild(el);
+    }
+    el.hidden = false;
+    sleepText();
+  }
+  function sleepText() {
+    const el = document.getElementById('sleep');
+    if (!el || el.hidden) return;
+    const list = listenList(), st = listenState();
+    el.innerHTML = player
+      ? `<div>Playing · ${Math.min(st.pos + 1, list.length)} of ${list.length}<br>Tap to show the app</div>`
+      : `<div>${st.pos >= list.length ? 'All done. Good night.' : 'Stopped.'}<br>Tap to show the app</div>`;
   }
   function jumpListen(pos) {
     const was = !!player;
@@ -1633,20 +1664,25 @@
         </div>`}
       <div class="ls-prog">
         <div class="bar"><div style="width:${pct}%"></div></div>
-        <div class="faint">${Math.min(st.pos + (finished ? 0 : 1), total)} of ${total} words · ${finished ? 'finished' : `about ${fmtDur(listenSecLeft())} left`}</div>
+        <div class="faint">${Math.min(st.pos + (finished ? 0 : 1), total)} of ${total} words · ${finished ? 'finished' : `${(d => d.startsWith('under') ? d : 'about ' + d)(fmtDur(listenSecLeft()))} left`}</div>
       </div>
       <div class="ls-ctrl">
         <button class="ls-b" id="lprev" aria-label="Previous word">⏮</button>
         <button class="ls-b play" id="lplay" aria-label="${player ? 'Pause' : 'Play'}">${player ? '❚❚' : '▶'}</button>
         <button class="ls-b" id="lnext" aria-label="Next word">⏭</button>
       </div>
-      ${player ? `<p class="faint" style="text-align:center">The screen stays on while this plays. If it turns off, the voice stops. Press play to pick up where it left off.</p>` : `
+      <button class="btn" id="lsleep">☾ Bedtime screen<small style="display:block;font-size:13px;color:var(--muted);font-weight:400">Goes dark and plays to the end, then stops</small></button>
+      ${player ? `<p class="faint" style="text-align:center;margin-top:10px">The screen stays on while this plays (the voice stops if the screen turns off). Press play to pick up where it left off.</p>` : `
       <div class="card">
         <label for="lunit"><b>Start from</b></label>
         <select id="lunit">${LISTEN_UNITS.map((g, i) => `<option value="${i}" ${i === uIdx && !finished ? 'selected' : ''}>Japanese ${g.y} · unit ${esc(g.u)} (${g.words.length} words)</option>`).join('')}</select>
         <button class="btn ghost" id="lshuffle" style="margin-top:12px">Shuffle the order again</button>
       </div>`}`;
     if (player && player.phase) setPhase(player.phase);
+    $app.querySelector('#lsleep').onclick = () => {
+      if (!player) startListen();
+      if (player) showSleep(true);
+    };
     $app.querySelector('#lplay').onclick = () => {
       if (player) { stopListen(); renderListen(); } else startListen();
     };

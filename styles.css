@@ -277,3 +277,5 @@ body.shaking main { animation: shake .1s linear 8; }
 .ls-b { width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 22px; cursor: pointer; }
 .ls-b.play { width: 84px; height: 84px; font-size: 32px; background: var(--text); color: #2a1606; border-color: var(--text); }
 .ls-b:active { transform: scale(.96); }
+.sleep { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 30vh; text-align: center; color: #2a2016; font-size: 14px; line-height: 1.6; cursor: pointer; }
+.sleep[hidden] { display: none; }
