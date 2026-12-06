@@ -260,3 +260,20 @@ body.shaking main { animation: shake .1s linear 8; }
   .quake .title, body.shaking main { animation: none; }
   .quake polyline { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ---------- Exit Music (listen-through track) ---------- */
+.listen-now { text-align: center; padding-top: 14px; }
+.listen-now [data-ph] { border-radius: 10px; transition: background .2s, color .2s; }
+.listen-now .speaking { background: var(--surface-2); }
+.ls-word { margin-top: 6px; padding: 2px 6px; }
+.ls-en { font-size: 22px; font-weight: 700; margin-top: 8px; padding: 4px 6px; }
+.ls-sent { margin-top: 14px; padding: 10px 8px; border-top: 1px solid var(--line); }
+.ls-jp { font-family: var(--jp); font-size: 21px; line-height: 1.5; }
+.ls-tr { color: var(--muted); font-size: 15px; margin-top: 4px; }
+.ls-form { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--ice); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-family: var(--jp); }
+.ls-prog { margin: 14px 0 6px; }
+.ls-prog .faint { margin-top: 6px; text-align: center; font-size: 14px; }
+.ls-ctrl { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 10px 0 14px; }
+.ls-b { width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 22px; cursor: pointer; }
+.ls-b.play { width: 84px; height: 84px; font-size: 32px; background: var(--text); color: #2a1606; border-color: var(--text); }
+.ls-b:active { transform: scale(.96); }

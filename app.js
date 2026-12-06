@@ -416,11 +416,12 @@
   });
 
   function render() {
+    if (player && (session || building || placing || tab !== 'listen')) stopListen();
     if (session) return renderSession();
     if (building) return renderBuild();
     if (!S.introDone) return renderIntro();
     setNav(true);
-    ({ home: renderHome, kanji: renderKanji, unknown: renderUnknown, build: renderBuildTab, settings: renderSettings })[tab]();
+    ({ home: renderHome, kanji: renderKanji, unknown: renderUnknown, build: renderBuildTab, listen: renderListen, settings: renderSettings })[tab]();
   }
 
   function brand() {
@@ -1409,6 +1410,259 @@
     if (!units.length) { render(); return; }
     placing = { year, units, ui: 0, q: [], qi: 0, right: [], markedKnown: 0 };
     nextPlacementUnit();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exit Music: an audio track through every word, newest unit first, shuffled
+  // within each unit. Per word: Japanese, pause, Japanese, English, a sentence.
+  // Sentences live in listen.js. Uses the phone's voices, so the screen stays on
+  // (Wake Lock) while it plays: Android stops speech when the screen turns off.
+  // ---------------------------------------------------------------------------
+  const LISTEN = new Map();
+  for (const line of String(window.KIDA_LISTEN || '').split('\n')) {
+    const f = line.split('|');
+    if (f.length < 3 || !f[1].trim()) continue;
+    LISTEN.set(norm(f[0]), { jp: f[1].trim(), en: (f[2] || '').trim(), form: (f[3] || '').trim(), say: (f[4] || '').trim() });
+  }
+  const FORM_NAMES = { s: 'verb stem', t: 'て form', n: 'ない form', d: 'short form' };
+  const listenOf = w => LISTEN.get(norm(w.r || w.jp)) || LISTEN.get(norm(w.jp)) || null;
+  // Each word belongs to the newest unit it was taught in.
+  const LISTEN_UNITS = (() => {
+    const newest = new Map();
+    for (const r of DATA.words) {
+      const k = norm(r.r || r.jp), cur = newest.get(k);
+      if (!cur || r.y > cur.y || (r.y === cur.y && cmpUnit(r.u, cur.u) > 0)) newest.set(k, { y: r.y, u: r.u });
+    }
+    const groups = new Map();
+    for (const w of WORDS) {
+      const h = newest.get(norm(w.r || w.jp)) || { y: w.y, u: w.u };
+      const k = `${h.y}|${h.u}`;
+      if (!groups.has(k)) groups.set(k, { y: h.y, u: h.u, words: [] });
+      groups.get(k).words.push(w);
+    }
+    return [...groups.values()].sort((a, b) => (b.y - a.y) || cmpUnit(b.u, a.u));
+  })();
+  // Same order every time for a given seed, so "resume" lands on the right word.
+  function seededShuffle(arr, seed) {
+    let t = seed >>> 0;
+    const rnd = () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const listenState = () => S.listen || (S.listen = { seed: rand(1, 1e9), pos: 0 });
+  let listenCache = null;
+  function listenList() {
+    const st = listenState();
+    if (listenCache && listenCache.seed === st.seed) return listenCache.list;
+    const list = [];
+    LISTEN_UNITS.forEach((g, i) => seededShuffle(g.words, st.seed + i * 7919).forEach(w => list.push({ w, g })));
+    listenCache = { seed: st.seed, list };
+    return list;
+  }
+  // Rough speaking time: Japanese ~7 sounds a second at this speed, kanji count double.
+  const jpSec = s => { const t = speechText(s).replace(/[\s、。！？「」…]/g, ''); return 0.4 + (t.length + (t.match(/[㐀-鿿]/g) || []).length) / 7; };
+  const enSec = s => 0.4 + s.split(/\s+/).length / 2.6;
+  const GAP = { again: 1200, en: 700, sent: 700, next: 1600 };
+  function wordSecEstimate(it) {
+    const L = listenOf(it.w) || {};
+    const say = L.say || it.w.r || it.w.jp;
+    return jpSec(say) * 2 + enSec(enSay(it.w.en)) + (L.jp ? jpSec(L.jp) : 0) +
+      (GAP.again + GAP.en + (L.jp ? GAP.sent : 0) + GAP.next) / 1000;
+  }
+  function listenSecLeft() {
+    const list = listenList(), st = listenState();
+    let est = 0;
+    for (let i = st.pos; i < list.length; i++) est += wordSecEstimate(list[i]);
+    // Once he's listened for a while, scale the estimate by how long words really take.
+    return st.ratio ? est * st.ratio : est;
+  }
+  // English for the voice: no "~", "___", or bracketed notes.
+  function enSay(en) {
+    let s = (en || '').replace(/\(s\)/g, 's').replace(/[~〜_]+/g, ' ');
+    const bare = s.replace(/\([^)]*\)/g, '').trim();
+    s = bare.replace(/[\/;]/g, ', ') || s.replace(/[()#]/g, '');
+    return s.replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+  }
+
+  let enVoice = null;
+  function pickEnVoice() {
+    if (!canSpeak) return;
+    const vs = speechSynthesis.getVoices();
+    enVoice = vs.find(v => /^en[-_]US/i.test(v.lang) && v.localService) || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  }
+  // Speak once and wait for it to finish (with a watchdog: some phones never fire onend).
+  function sayAndWait(text, lang, rate) {
+    return new Promise(resolve => {
+      if (!canSpeak || !text) return resolve('none');
+      const ja = lang === 'ja-JP';
+      if (ja && !jaVoice) pickVoice();
+      if (!ja && !enVoice) pickEnVoice();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang;
+      const v = ja ? jaVoice : enVoice;
+      if (v) u.voice = v;
+      u.rate = rate;
+      let done = false;
+      const fin = r => { if (done) return; done = true; clearTimeout(dog); resolve(r); };
+      const dog = setTimeout(() => fin('timeout'), 5000 + text.length * 400);
+      u.onend = () => fin('ok');
+      u.onerror = e => fin(e.error === 'interrupted' || e.error === 'canceled' ? 'stopped' : 'error');
+      currentUtterance = u;
+      speechSynthesis.speak(u);
+      if (speechSynthesis.paused) speechSynthesis.resume();
+    });
+  }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) {
+        const l = wakeLock; wakeLock = null; await l.release();
+      }
+    } catch (e) { /* not supported or not allowed: the track still plays while the screen is on */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (player && document.visibilityState === 'visible') keepAwake(true);
+  });
+
+  let player = null; // { token, phase, err } while playing
+  let listenToken = 0;
+  function stopListen() {
+    listenToken++;
+    player = null;
+    if (canSpeak) speechSynthesis.cancel();
+    keepAwake(false);
+  }
+  function startListen() {
+    const st = listenState();
+    if (st.pos >= listenList().length) st.pos = 0;
+    stopSpeech();
+    const token = ++listenToken;
+    player = { token, phase: null };
+    keepAwake(true);
+    renderListen();
+    playLoop(token);
+  }
+  function setPhase(ph) {
+    if (!player) return;
+    player.phase = ph;
+    $app.querySelectorAll('[data-ph]').forEach(el => el.classList.toggle('speaking', el.dataset.ph === ph));
+  }
+  async function playLoop(token) {
+    const live = () => player && player.token === token;
+    const list = listenList(), st = listenState();
+    let failures = 0;
+    while (live() && st.pos < list.length) {
+      const it = list[st.pos];
+      const L = listenOf(it.w) || {};
+      const word = speechText(L.say || it.w.r || it.w.jp);
+      const t0 = Date.now();
+      renderListen();
+      const steps = [
+        ['w1', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.again)],
+        ['w2', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.en)],
+        ['en', () => sayAndWait(enSay(it.w.en), 'en-US', 1)],
+      ];
+      if (L.jp) steps.push(['', () => wait(GAP.sent)], ['sent', () => sayAndWait(L.jp, 'ja-JP', 0.9)]);
+      steps.push(['', () => wait(GAP.next)]);
+      for (const [ph, run] of steps) {
+        if (!live()) return;
+        if (ph) setPhase(ph);
+        const r = await run();
+        if (r === 'error' || r === 'none') failures++;
+      }
+      if (!live()) return;
+      if (failures >= 3) { // the voice isn't working: stop instead of racing through every word
+        stopListen();
+        listenState().err = true;
+        save();
+        return renderListen();
+      }
+      const sec = (Date.now() - t0) / 1000;
+      const est = wordSecEstimate(it);
+      if (sec > 2 && sec < 90) st.ratio = (st.ratio || 1) * 0.9 + (sec / est) * 0.1;
+      dayRec().sec = (dayRec().sec || 0) + Math.min(sec, 60);
+      st.pos++;
+      st.err = false;
+      save();
+    }
+    if (live()) { stopListen(); renderListen(); }
+  }
+  function jumpListen(pos) {
+    const was = !!player;
+    if (was) stopListen();
+    listenState().pos = Math.max(0, Math.min(pos, listenList().length - 1));
+    save();
+    if (was) startListen(); else renderListen();
+  }
+
+  function renderListen() {
+    if (tab !== 'listen' || session || building) return;
+    const list = listenList(), st = listenState();
+    const total = list.length;
+    const finished = st.pos >= total;
+    const it = list[Math.min(st.pos, total - 1)];
+    const w = it.w, L = listenOf(w) || {};
+    const inUnit = it.g.words.length;
+    const nInUnit = list.slice(0, st.pos + 1).filter(x => x.g === it.g).length;
+    const pct = Math.round(100 * Math.min(st.pos, total) / total);
+    const uIdx = LISTEN_UNITS.indexOf(it.g);
+    const unitStart = g => list.findIndex(x => x.g === g);
+    $app.innerHTML = `
+      <h1>Exit Music</h1>
+      <p class="muted">Every word, newest unit first. Each one plays twice, then the English, then a sentence. Say them along out loud.</p>
+      ${st.err ? `<p class="today-note">The voice didn’t play. Check that media volume is up and a Japanese voice is installed (Settings tab), then press play.</p>` : ''}
+      ${finished ? `
+        <div class="card listen-now"><div class="headline">All ${total} words. Done!</div>
+        <p class="muted">Press play to start over from the newest unit.</p></div>` : `
+        <div class="card listen-now">
+          <div class="faint">Japanese ${it.g.y} · unit ${esc(it.g.u)} · ${nInUnit} of ${inUnit}</div>
+          <div class="ls-word" data-ph="w1"><span class="jp-big">${esc(w.jp)}</span></div>
+          ${w.r && w.r !== w.jp ? `<div class="reading" data-ph="w2">${esc(w.r)}</div>` : `<div class="reading" data-ph="w2">×2</div>`}
+          <div class="ls-en" data-ph="en">${esc(w.en)}</div>
+          ${L.jp ? `<div class="ls-sent" data-ph="sent">
+            <div class="ls-jp">${esc(L.jp)}</div>
+            <div class="ls-tr">${esc(L.en)}</div>
+            ${FORM_NAMES[L.form] ? `<span class="ls-form">${FORM_NAMES[L.form]}</span>` : ''}
+          </div>` : ''}
+        </div>`}
+      <div class="ls-prog">
+        <div class="bar"><div style="width:${pct}%"></div></div>
+        <div class="faint">${Math.min(st.pos + (finished ? 0 : 1), total)} of ${total} words · ${finished ? 'finished' : `about ${fmtDur(listenSecLeft())} left`}</div>
+      </div>
+      <div class="ls-ctrl">
+        <button class="ls-b" id="lprev" aria-label="Previous word">⏮</button>
+        <button class="ls-b play" id="lplay" aria-label="${player ? 'Pause' : 'Play'}">${player ? '❚❚' : '▶'}</button>
+        <button class="ls-b" id="lnext" aria-label="Next word">⏭</button>
+      </div>
+      ${player ? `<p class="faint" style="text-align:center">The screen stays on while this plays. If it turns off, the voice stops. Press play to pick up where it left off.</p>` : `
+      <div class="card">
+        <label for="lunit"><b>Start from</b></label>
+        <select id="lunit">${LISTEN_UNITS.map((g, i) => `<option value="${i}" ${i === uIdx && !finished ? 'selected' : ''}>Japanese ${g.y} · unit ${esc(g.u)} (${g.words.length} words)</option>`).join('')}</select>
+        <button class="btn ghost" id="lshuffle" style="margin-top:12px">Shuffle the order again</button>
+      </div>`}`;
+    if (player && player.phase) setPhase(player.phase);
+    $app.querySelector('#lplay').onclick = () => {
+      if (player) { stopListen(); renderListen(); } else startListen();
+    };
+    $app.querySelector('#lprev').onclick = () => jumpListen(Math.min(st.pos, total) - 1);
+    $app.querySelector('#lnext').onclick = () => jumpListen(st.pos + 1);
+    const sel = $app.querySelector('#lunit');
+    if (sel) sel.onchange = () => jumpListen(unitStart(LISTEN_UNITS[+sel.value]));
+    const sh = $app.querySelector('#lshuffle');
+    if (sh) sh.onclick = () => {
+      const g = finished ? LISTEN_UNITS[0] : it.g;
+      st.seed = rand(1, 1e9);
+      listenCache = null;
+      st.pos = unitStart(g);
+      save();
+      renderListen();
+    };
   }
 
   // ---------------------------------------------------------------------------
