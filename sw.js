@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'kida-2026-12-08-1';
+const VERSION = 'kida-2026-12-08-2';
 const FILES = [
   './',
   'index.html',

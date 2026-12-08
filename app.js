@@ -1466,12 +1466,12 @@
   // Rough speaking time: Japanese ~7 sounds a second at this speed, kanji count double.
   const jpSec = s => { const t = speechText(s).replace(/[\s、。！？「」…]/g, ''); return 0.4 + (t.length + (t.match(/[㐀-鿿]/g) || []).length) / 7; };
   const enSec = s => 0.4 + s.split(/\s+/).length / 2.6;
-  const GAP = { again: 1200, en: 700, sent: 700, next: 1600 };
+  const GAP = { again: 1200, en: 700, sent: 700, tr: 1000, next: 1600 };
   function wordSecEstimate(it) {
     const L = listenOf(it.w) || {};
     const say = L.say || it.w.r || it.w.jp;
-    return jpSec(say) * 2 + enSec(enSay(it.w.en)) + (L.jp ? jpSec(L.jp) : 0) +
-      (GAP.again + GAP.en + (L.jp ? GAP.sent : 0) + GAP.next) / 1000;
+    return jpSec(say) * 2 + enSec(enSay(it.w.en)) + (L.jp ? jpSec(L.jp) + enSec(L.en || '') : 0) +
+      (GAP.again + GAP.en + (L.jp ? GAP.sent + GAP.tr : 0) + GAP.next) / 1000;
   }
   function listenSecLeft() {
     const list = listenList(), st = listenState();
@@ -1596,6 +1596,8 @@
         ['en', () => sayAndWait(enSay(it.w.en), 'en-US', 1, live)],
       ];
       if (L.jp) steps.push(['', () => wait(GAP.sent)], ['sent', () => sayAndWait(L.jp, 'ja-JP', 0.9, live)]);
+      // The sentence's English translation, a second later.
+      if (L.jp && L.en) steps.push(['', () => wait(GAP.tr)], ['tr', () => sayAndWait(L.en, 'en-US', 1, live)]);
       steps.push(['', () => wait(GAP.next)]);
       for (const [ph, run] of steps) {
         if (!live()) return;
@@ -1668,7 +1670,7 @@
     const unitStart = g => list.findIndex(x => x.g === g);
     $app.innerHTML = `
       <h1>Exit Music</h1>
-      <p class="muted">Every word, newest unit first. Each one plays twice, then the English, then a sentence. Say them along out loud.</p>
+      <p class="muted">Every word, newest unit first. Each one plays twice, then the English, then a sentence and what it means. Say them along out loud.</p>
       ${st.err ? `<p class="today-note">The voice didn’t play. Check that media volume is up and a Japanese voice is installed (Settings tab), then press play.</p>` : ''}
       ${finished ? `
         <div class="card listen-now"><div class="headline">All ${total} words. Done!</div>
@@ -1680,7 +1682,7 @@
           <div class="ls-en" data-ph="en">${esc(w.en)}</div>
           ${L.jp ? `<div class="ls-sent" data-ph="sent">
             <div class="ls-jp">${esc(L.jp)}</div>
-            <div class="ls-tr">${esc(L.en)}</div>
+            <div class="ls-tr" data-ph="tr">${esc(L.en)}</div>
             ${FORM_NAMES[L.form] ? `<span class="ls-form">${FORM_NAMES[L.form]}</span>` : ''}
           </div>` : ''}
         </div>`}

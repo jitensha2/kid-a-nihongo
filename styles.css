@@ -279,3 +279,4 @@ body.shaking main { animation: shake .1s linear 8; }
 .ls-b:active { transform: scale(.96); }
 .sleep { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 30vh; text-align: center; color: #2a2016; font-size: 14px; line-height: 1.6; cursor: pointer; }
 .sleep[hidden] { display: none; }
+.ls-sent .ls-tr.speaking { background: var(--surface); color: var(--text); border-radius: 8px; }
