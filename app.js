@@ -1701,7 +1701,13 @@
         <label for="lunit"><b>Start from</b></label>
         <select id="lunit">${LISTEN_UNITS.map((g, i) => `<option value="${i}" ${i === uIdx && !finished ? 'selected' : ''}>Japanese ${g.y} · unit ${esc(g.u)} (${g.words.length} words)</option>`).join('')}</select>
         <button class="btn ghost" id="lshuffle" style="margin-top:12px">Shuffle the order again</button>
-      </div>`}`;
+      </div>`}
+      <p class="faint" id="lver" style="text-align:center;font-size:12px;margin-top:14px"></p>`;
+    if (window.caches) caches.keys().then(ks => {
+      const v = ks.filter(k => k.startsWith('kida-')).sort().pop();
+      const el = document.getElementById('lver');
+      if (el && v) el.textContent = 'App version ' + v.replace('kida-', '');
+    }).catch(() => {});
     if (player && player.phase) setPhase(player.phase);
     $app.querySelector('#lsleep').onclick = () => {
       if (!player) startListen();
@@ -1729,8 +1735,24 @@
   // Boot
   // ---------------------------------------------------------------------------
   render();
+  // Updates: check for a new version on start and whenever the app comes back to the
+  // front. When a new version takes over, reload, but never in the middle of a
+  // study session or while Exit Music is playing (then wait until it stops).
+  let pendingReload = false;
+  const reloadIfIdle = () => {
+    if (session || building || placing || player) { pendingReload = true; return; }
+    location.reload();
+  };
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadIfIdle(); });
+    setInterval(() => { if (pendingReload) { pendingReload = false; reloadIfIdle(); } }, 5000);
   }
   // Re-render when the app comes back after midnight so "today" is fresh.
   let lastDay = today();
