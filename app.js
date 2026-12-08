@@ -1494,21 +1494,24 @@
     const vs = speechSynthesis.getVoices();
     enVoice = vs.find(v => /^en[-_]US/i.test(v.lang) && v.localService) || vs.find(v => /^en[-_]US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
   }
-  // Speak once and wait for it to finish (with a watchdog: some phones never fire onend).
-  function sayAndWait(text, lang, rate) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // One attempt at speaking. Resolves with how it went and how long it took.
+  function speakOnce(text, lang, rate, withVoice) {
     return new Promise(resolve => {
-      if (!canSpeak || !text) return resolve('none');
       const ja = lang === 'ja-JP';
       if (ja && !jaVoice) pickVoice();
       if (!ja && !enVoice) pickEnVoice();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = lang;
       const v = ja ? jaVoice : enVoice;
-      if (v) u.voice = v;
+      if (v && withVoice) u.voice = v;
       u.rate = rate;
-      let done = false;
-      const fin = r => { if (done) return; done = true; clearTimeout(dog); resolve(r); };
-      const dog = setTimeout(() => fin('timeout'), 5000 + text.length * 400);
+      const t0 = Date.now();
+      let started = false, done = false, dog;
+      const fin = r => { if (done) return; done = true; clearTimeout(dog); resolve({ r, started, ms: Date.now() - t0 }); };
+      // If it never starts, it was dropped. Once started, allow plenty of time to finish.
+      dog = setTimeout(() => fin('nostart'), 3500);
+      u.onstart = () => { started = true; clearTimeout(dog); dog = setTimeout(() => fin('timeout'), 5000 + text.length * 400); };
       u.onend = () => fin('ok');
       u.onerror = e => fin(e.error === 'interrupted' || e.error === 'canceled' ? 'stopped' : 'error');
       currentUtterance = u;
@@ -1516,8 +1519,27 @@
       if (speechSynthesis.paused) speechSynthesis.resume();
     });
   }
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-
+  // Speak and wait until it has really been heard. Android's speech engine sometimes
+  // drops an utterance (often right after another one or when switching between the
+  // Japanese and English voices) and reports it as finished at once. So: let the engine
+  // go quiet first, and if an utterance didn't play, try again (last try without
+  // choosing a voice, in case that voice is the problem).
+  async function sayAndWait(text, lang, rate, alive = () => true) {
+    if (!canSpeak || !text) return 'none';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      for (let i = 0; i < 15 && (speechSynthesis.speaking || speechSynthesis.pending); i++) await wait(100);
+      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); await wait(250); }
+      await wait(attempt ? 350 : 120);
+      if (!alive()) return 'stopped';
+      const res = await speakOnce(text, lang, rate, attempt < 2);
+      if (!alive()) return 'stopped';
+      // Played: it ended normally and took a believable amount of time.
+      if ((res.r === 'ok' || res.r === 'timeout') && res.ms >= 250) return 'ok';
+      speechSynthesis.cancel();
+    }
+    return 'error';
+  }
+  
   let wakeLock = null;
   async function keepAwake(on) {
     try {
@@ -1569,11 +1591,11 @@
       renderListen();
       sleepText();
       const steps = [
-        ['w1', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.again)],
-        ['w2', () => sayAndWait(word, 'ja-JP', 0.85)], ['', () => wait(GAP.en)],
-        ['en', () => sayAndWait(enSay(it.w.en), 'en-US', 1)],
+        ['w1', () => sayAndWait(word, 'ja-JP', 0.85, live)], ['', () => wait(GAP.again)],
+        ['w2', () => sayAndWait(word, 'ja-JP', 0.85, live)], ['', () => wait(GAP.en)],
+        ['en', () => sayAndWait(enSay(it.w.en), 'en-US', 1, live)],
       ];
-      if (L.jp) steps.push(['', () => wait(GAP.sent)], ['sent', () => sayAndWait(L.jp, 'ja-JP', 0.9)]);
+      if (L.jp) steps.push(['', () => wait(GAP.sent)], ['sent', () => sayAndWait(L.jp, 'ja-JP', 0.9, live)]);
       steps.push(['', () => wait(GAP.next)]);
       for (const [ph, run] of steps) {
         if (!live()) return;
