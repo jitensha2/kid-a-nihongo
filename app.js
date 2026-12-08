@@ -202,8 +202,19 @@
     };
   }
   const stageOf = it => (S.items[it.id] ? S.items[it.id].s : 0);
-  const knownCount = kind => Object.keys(S.items).filter(id => BY_ID.has(id) && BY_ID.get(id).kind === kind && S.items[id].s >= KNOWN_STAGE).length;
-  const learningCount = kind => Object.keys(S.items).filter(id => BY_ID.has(id) && BY_ID.get(id).kind === kind && S.items[id].s < KNOWN_STAGE).length;
+  // "Known" only goes up: once a word is known it stays counted, even if he misses it
+  // later (it just comes back for practice). it.k marks "has been known".
+  const everKnown = it => !!it && (it.s >= KNOWN_STAGE || !!it.k);
+  for (const id in S.items) if (S.items[id].s >= KNOWN_STAGE) S.items[id].k = 1;
+  // Before this change a miss took a word out of the count, so start from the best count
+  // the app has recorded (it's saved at the end of each session).
+  if (S.knownHigh == null) {
+    S.knownHigh = Math.max(0, ...Object.values(S.days || {}).map(d => d.known || 0));
+    save();
+  }
+  const knownFlagged = kind => Object.keys(S.items).filter(id => BY_ID.has(id) && BY_ID.get(id).kind === kind && everKnown(S.items[id])).length;
+  const knownCount = kind => kind === 'w' ? Math.max(knownFlagged('w'), S.knownHigh || 0) : knownFlagged(kind);
+  const learningCount = kind => Object.keys(S.items).filter(id => BY_ID.has(id) && BY_ID.get(id).kind === kind && !everKnown(S.items[id])).length;
   // ---------------------------------------------------------------------------
   // Time: his own pace (average seconds per card), learned from real sessions.
   // Starts from a guess and adjusts as he studies. Used for every time estimate.
@@ -287,11 +298,16 @@
     if (correct) {
       if (it.due > t) return; // extra practice before it was due: no schedule change
       it.s = Math.min(it.s + 1, INTERVALS.length - 1);
+      if (it.s >= KNOWN_STAGE) it.k = 1;
       const days = INTERVALS[it.s];
       it.due = t + (item.verb ? Math.max(1, Math.round(days * VERB_INTERVAL)) : days);
     } else {
+      // A miss isn't a reset: the word stays known, steps back one level, and comes back
+      // tomorrow for practice (and later in today's session).
       it.miss = (it.miss || 0) + 1;
-      it.s = 1;
+      if (it.s >= KNOWN_STAGE) it.k = 1;
+      if (it.missDay !== t) it.s = Math.max(1, it.s - 1); // one step back per day, however many tries
+      it.missDay = t;
       it.due = t + 1;
     }
   }
@@ -535,7 +551,7 @@
     ];
     const tile = k => {
       const s = stageOf(k);
-      return `<button class="ktile ${s >= KNOWN_STAGE ? 'known' : s > 0 ? 'learning' : ''}" data-id="${esc(k.id)}" aria-label="${esc(k.k)} ${esc(k.m)}">${esc(k.k)}</button>`;
+      return `<button class="ktile ${everKnown(S.items[k.id]) ? 'known' : s > 0 ? 'learning' : ''}" data-id="${esc(k.id)}" aria-label="${esc(k.k)} ${esc(k.m)}">${esc(k.k)}</button>`;
     };
     $app.innerHTML = `
       <h1>OK Kanji</h1>
@@ -570,7 +586,7 @@
     const next = newQueue('w').slice(0, 8);
     const unitRow = (y, u) => {
       const ws = wordsInUnit(y, u);
-      const k = ws.filter(w => stageOf(w) >= KNOWN_STAGE).length;
+      const k = ws.filter(w => everKnown(S.items[w.id])).length;
       return `<button class="unit-btn" data-y="${y}" data-u="${esc(u)}"><span class="u">${esc(u)}</span><span class="mini"><div style="width:${Math.round(100 * k / Math.max(1, ws.length))}%"></div></span><span class="c">${k}/${ws.length}</span></button>`;
     };
     const unitsOf = y => [...new Set(WORDS.filter(w => w.y === y).map(w => w.u))].sort(cmpUnit);
