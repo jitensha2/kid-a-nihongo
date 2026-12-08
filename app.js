@@ -123,6 +123,8 @@
 
   const wordsInUnit = (y, u) => WORDS.filter(w => (w.y === y && w.u === u) || (y === 3 && w.u3 === u));
   const J3_UNITS =[...new Set(WORDS.filter(w => w.y === 3).map(w => w.u))].sort(cmpUnit);
+  // 2-5 was the newest unit until 3-1..3-3 arrived; anyone who had picked it meant "the newest".
+  if (S.settings.unit === '2-5' && !S.unitMigrated) { S.settings.unit = null; S.unitMigrated = true; }
   const currentUnit = () => (S.settings.unit && J3_UNITS.includes(S.settings.unit)) ? S.settings.unit : J3_UNITS[J3_UNITS.length - 1];
 
   function wordRank(w) {
@@ -669,7 +671,8 @@
     };
     $q.onchange = () => { S.settings.quota = Math.max(MIN_QUOTA, Math.min(MAX_QUOTA, +$q.value)); save(); };
     $app.querySelectorAll('#kpd button').forEach(b => b.onclick = () => { S.settings.kanjiPerDay = +b.dataset.n; save(); renderSettings(); });
-    $app.querySelector('#unit').onchange = e => { S.settings.unit = e.target.value; save(); };
+    // Picking the newest unit means "always the newest", so new class lists move up on their own.
+    $app.querySelector('#unit').onchange = e => { const u = e.target.value; S.settings.unit = u === J3_UNITS[J3_UNITS.length - 1] ? null : u; save(); };
     $app.querySelector('#autoplay').onchange = e => { S.settings.autoplay = e.target.checked; save(); };
     $app.querySelector('#readings').onchange = e => { S.settings.readings = e.target.checked; save(); };
     $app.querySelector('#kwrite').onchange = e => { S.settings.kanjiWrite = e.target.checked; save(); };

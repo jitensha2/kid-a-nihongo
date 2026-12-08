@@ -5,6 +5,44 @@
 //   t = て form, n = ない form, d = short (plain) form. Blank = no verb form to point out.
 // Sentences only use class vocab and grammar from Japanese 1-3 where possible.
 window.KIDA_LISTEN = `
+どっち、どちら|いぬとねこ、どっちが好き？|Dogs or cats, which do you like?||どっち、どちら
+〜のほうが|日本語の方が、英語よりむずかしいと思う。|I think Japanese is harder than English.|d|のほうが
+どっちも、りょうほうとも|わしょくとようしょく、どっちも好きです。|I like both Japanese and Western food.||どっちも、りょうほうとも
+もっと、ずっと|しんかんせんは、バスより ずっと はやいです。|The bullet train is much faster than the bus.||もっと、ずっと
+〜より|東京は、京都より 人が多いと思います。|I think Tokyo has more people than Kyoto.|d|より
+〜ほど|ぼくは、あにほど せが たかくない。|I'm not as tall as my older brother.|n|ほど
+おなじぐらい|ぼくと おとうとは、同じぐらい せが たかいです。|My little brother and I are about the same height.|
+ちがいます・ちがう|日本の がっこうと アメリカの がっこうは、いろいろ ちがう。|Japanese and American schools are different in lots of ways.|d|ちがいます、ちがう
+きょうと|しゅうがくりょこうで、京都に 行ってみたいです。|I want to try going to Kyoto on the school trip.|t
+とかい|とかいは べんりですが、人が 多すぎます。|The city is convenient, but there are too many people.|s
+しんねん|新年に、あたらしい ことを はじめたいです。|At the new year, I want to start something new.|s
+しんぶん|ちちは、毎あさ 新聞を 読んでいます。|My dad reads the newspaper every morning.|t
+わしょく|わしょくは、体にいいと思います。|I think Japanese food is good for the body.|d
+ようしょく|きょうの ばんごはんは、ようしょくに しましょう。|Let's have Western-style food for dinner today.|s
+〜ができます|ぼくは、からてが できます。|I can do karate.||ができます
+〜も(amount+も)|きのう、十じかんも ねました。|I slept a whole ten hours yesterday.||も
+〜しか(amount+しか)|おかねが、百円しか ない。|I only have 100 yen.|n|しか
+やきゅう|日本では、やきゅうが とても にんきが あります。|Baseball is really popular in Japan.|
+アメフト|アメフトを 見ながら、おやつを 食べました。|I ate snacks while watching American football.|s
+かんこう|京都で、かんこう したいです。|I want to go sightseeing in Kyoto.|s
+おせんべい|おせんべいは ちょっと かたいけど、おいしい。|Rice crackers are a little hard, but tasty.|
+おやつ|三じに、おやつを 食べましょう。|Let's have a snack at three.|s
+どうじに|二人が 同時に、「おはよう」と 言いました。|The two of them said "good morning" at the same time.|t
+だいじ|よく ねるのは、とても 大事です。|Getting good sleep is really important.|d
+したことあります|しんかんせんに、のった事 あります。|I've ridden the bullet train before.|d|したことあります
+がいこく|いつか、外国に すんでみたいです。|Someday I want to try living in a foreign country.|t
+こくない|こくないの ひこうきは、やすいです。|Domestic flights are cheap.|
+〜のなかで|くだものの中で、何が 一番 好きですか。|Out of all fruits, which do you like best?||のなかで
+せかい|いつか、せかいを りょこう したいです。|Someday I want to travel the world.|s
+にほんいち|ふじさんは、日本一 たかい 山です。|Mt. Fuji is the tallest mountain in Japan.|
+たべやすい|このパンは やわらかくて、食べやすいです。|This bread is soft and easy to eat.|s
+はなしやすい|田中さんは やさしくて、話しやすいです。|Tanaka-san is kind and easy to talk to.|s
+きょく、うた|このきょくを 聞くと、元気に なります。|When I listen to this song, I feel energized.|d|きょく、うた
+〜ばんめに|日本で 二番目に 大きい まちは、どこですか。|What's the second biggest city in Japan?||ばんめに
+でんわばんごう|電話番ごうを、おしえてください。|Please tell me your phone number.|t
+いちばん|かもくの中で、すうがくが 一番 好きです。|Of all my subjects, I like math the most.|
+かいがいりょこう|夏休みに、かいがいりょこうに 行きたいです。|I want to travel abroad during summer vacation.|s
+こくないりょこう|ことしは、こくないりょこうに しました。|This year we went with a trip inside the country.|
 のみもの|つめたい飲み物を飲みたいです。|I want to drink a cold drink.|s
 かいもの|かぞくと買いものに行って、レストランで食べました。|I went shopping with my family and ate at a restaurant.|t
 いしゃ|ねつがあるので、医者に行かなければいけません。|I have a fever, so I have to go to the doctor.|n

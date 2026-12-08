@@ -356,6 +356,54 @@ window.KIDA_BUILD = [
     ['つめたい飲み物がほしいです。', 'つめたいのみものがほしいです。', 'I want a cold drink.'],
   ] },
 
+  // ---- Japanese 3, unit 3-1 ----
+  { k: '〜より', s: [
+    ['より', 'より', 'than'],
+    ['京都より大きい', 'きょうとよりおおきい', 'bigger than Kyoto'],
+    ['東京は、京都より大きいです。', 'とうきょうは、きょうとよりおおきいです。', 'Tokyo is bigger than Kyoto.'],
+  ] },
+  { k: '〜のほうが', s: [
+    ['の方が', 'のほうが', '(this one) is more'],
+    ['日本語の方がむずかしい', 'にほんごのほうがむずかしい', 'Japanese is harder'],
+    ['英語より、日本語の方がむずかしいです。', 'えいごより、にほんごのほうがむずかしいです。', 'Japanese is harder than English.'],
+  ] },
+  { k: '〜ほど', s: [
+    ['ほど〜ない', 'ほど〜ない', 'not as ... as'],
+    ['あにほどたかくない', 'あにほどたかくない', 'not as tall as my older brother'],
+    ['ぼくは、あにほどせがたかくないです。', 'ぼくは、あにほどせがたかくないです。', 'I’m not as tall as my older brother.'],
+  ] },
+  { k: 'おなじぐらい', s: [
+    ['同じぐらい', 'おなじぐらい', 'about the same'],
+    ['同じぐらい好き', 'おなじぐらいすき', 'like them about the same'],
+    ['わしょくとようしょく、同じぐらい好きです。', 'わしょくとようしょく、おなじぐらいすきです。', 'I like Japanese and Western food about the same.'],
+  ] },
+  // ---- Japanese 3, unit 3-2 ----
+  { k: '〜ができます', s: [
+    ['できます', 'できます', 'can do'],
+    ['からてができます', 'からてができます', 'can do karate'],
+    ['あには、からてと日本語ができます。', 'あには、からてとにほんごができます。', 'My older brother can do karate and Japanese.'],
+  ] },
+  { k: '〜しか (amount + しか)', s: [
+    ['しかない', 'しかない', 'only (with a negative)'],
+    ['百円しかない', 'ひゃくえんしかない', 'only have 100 yen'],
+    ['おかねが、百円しかありません。', 'おかねが、ひゃくえんしかありません。', 'I only have 100 yen.'],
+  ] },
+  // ---- Japanese 3, unit 3-3 ----
+  { k: 'いちばん', s: [
+    ['一番', 'いちばん', 'the most / number one'],
+    ['一番好き', 'いちばんすき', 'like the most'],
+    ['くだものの中で、何が一番好きですか。', 'くだもののなかで、なにがいちばんすきですか。', 'Out of all fruits, which do you like best?'],
+  ] },
+  { k: 'たべやすい', s: [
+    ['食べやすい', 'たべやすい', 'easy to eat'],
+    ['やわらかくて食べやすい', 'やわらかくてたべやすい', 'soft and easy to eat'],
+    ['このパンは、やわらかくて食べやすいです。', 'このパンは、やわらかくてたべやすいです。', 'This bread is soft and easy to eat.'],
+  ] },
+  { k: 'かいがいりょこう', s: [
+    ['かいがいりょこう', 'かいがいりょこう', 'international travel'],
+    ['かいがいりょこうに行きたい', 'かいがいりょこうにいきたい', 'want to travel abroad'],
+    ['夏休みに、家族とかいがいりょこうに行きたいです。', 'なつやすみに、かぞくとかいがいりょこうにいきたいです。', 'I want to travel abroad with my family this summer.'],
+  ] },
   // ---- Core verbs from Japanese 1 and 2 ----
   { k: 'たべます', s: [
     ['食べる', 'たべる', 'to eat'],
