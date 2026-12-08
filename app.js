@@ -1543,17 +1543,26 @@
   // Japanese and English voices) and reports it as finished at once. So: let the engine
   // go quiet first, and if an utterance didn't play, try again (last try without
   // choosing a voice, in case that voice is the problem).
+  // How long a line should take to say, in ms (rough, on the fast side).
+  const expectMs = (text, lang, rate) => 1000 * (lang === 'ja-JP' ? jpSec(text) : enSec(text)) / Math.max(rate, 0.5);
   async function sayAndWait(text, lang, rate, alive = () => true) {
     if (!canSpeak || !text) return 'none';
-    for (let attempt = 0; attempt < 3; attempt++) {
+    // A line only counts as heard if it lasted at least 40% of the time it should take
+    // (the engine sometimes "finishes" a line it never said).
+    const minMs = Math.max(350, expectMs(text, lang, rate) * 0.4);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      // Screen off or app in the background: Android won't speak, so wait instead of skipping.
+      while (alive() && document.hidden) await wait(500);
       for (let i = 0; i < 15 && (speechSynthesis.speaking || speechSynthesis.pending); i++) await wait(100);
-      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); await wait(250); }
-      await wait(attempt ? 350 : 120);
+      if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); await wait(400); }
+      // Later tries give the engine a proper reset first.
+      if (attempt >= 2) { speechSynthesis.cancel(); await wait(800); }
+      await wait(attempt ? 400 : 150);
       if (!alive()) return 'stopped';
-      const res = await speakOnce(text, lang, rate, attempt < 2);
+      const res = await speakOnce(text, lang, rate, attempt < 3);
       if (!alive()) return 'stopped';
-      // Played: it ended normally and took a believable amount of time.
-      if ((res.r === 'ok' || res.r === 'timeout') && res.ms >= 250) return 'ok';
+      if (document.hidden) { attempt--; continue; } // went to background mid-line: say it again
+      if ((res.r === 'ok' || res.r === 'timeout') && res.ms >= minMs) return 'ok';
       speechSynthesis.cancel();
     }
     return 'error';
@@ -1622,7 +1631,7 @@
         if (!live()) return;
         if (ph) setPhase(ph);
         const r = await run();
-        if (r === 'error' || r === 'none') failures++;
+        if (r === 'error' || r === 'none') { failures++; if (r === 'error') st.missed = (st.missed || 0) + 1; }
       }
       if (!live()) return;
       badWords = failures >= 3 ? badWords + 1 : 0;
@@ -1715,7 +1724,7 @@
         <button class="ls-b" id="lnext" aria-label="Next word">⏭</button>
       </div>
       <button class="btn" id="lsleep">☾ Bedtime screen<small style="display:block;font-size:13px;color:var(--muted);font-weight:400">Goes dark and plays to the end, then stops</small></button>
-      ${player ? `<p class="faint" style="text-align:center;margin-top:10px">The screen stays on while this plays (the voice stops if the screen turns off). Press play to pick up where it left off.</p>` : `
+      ${player ? `<p class="faint" style="text-align:center;margin-top:10px">The screen stays on while this plays. If the screen turns off, it pauses and carries on when the phone is unlocked.</p>` : `
       <div class="card">
         <label for="lunit"><b>Start from</b></label>
         <select id="lunit">${LISTEN_UNITS.map((g, i) => `<option value="${i}" ${i === uIdx && !finished ? 'selected' : ''}>Japanese ${g.y} · unit ${esc(g.u)} (${g.words.length} words)</option>`).join('')}</select>
@@ -1725,7 +1734,7 @@
     if (window.caches) caches.keys().then(ks => {
       const v = ks.filter(k => k.startsWith('kida-')).sort().pop();
       const el = document.getElementById('lver');
-      if (el && v) el.textContent = 'App version ' + v.replace('kida-', '');
+      if (el && v) el.textContent = 'App version ' + v.replace('kida-', '') + (listenState().missed ? ` · lines the voice dropped: ${listenState().missed}` : '');
     }).catch(() => {});
     if (player && player.phase) setPhase(player.phase);
     $app.querySelector('#lsleep').onclick = () => {
